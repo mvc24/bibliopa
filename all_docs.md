@@ -21,7 +21,7 @@ row (`docs/trace.md`).
 | both migration runs, stage by stage, with counts | [`pipeline/README.md`](pipeline/README.md) |
 | one real book followed through every stage | [`docs/trace.md`](docs/trace.md) |
 | how ~1,000 books went missing and were found | [`docs/data-quality.md`](docs/data-quality.md) |
-| how 17,722 person mentions became 8,947 people | [`docs/entity-resolution.md`](docs/entity-resolution.md) |
+| how person mentions became 8,947 people, in two runs | [`docs/entity-resolution.md`](docs/entity-resolution.md) |
 | the tables, and what changed between the runs | [`docs/schema.md`](docs/schema.md) |
 | how an LLM was used: in the pipeline, and as a tool | [`docs/working-with-ai.md`](docs/working-with-ai.md) |
 | the prompt that parsed 12,000 German catalogue entries | [`pipeline/iteration-2/03_parse/`](pipeline/iteration-2/03_parse/) |
@@ -66,11 +66,14 @@ Full stage tables with dates and counts: [`pipeline/README.md`](pipeline/README.
 |---|---|
 | Word documents | 49 (46 topics; one topic split over three files) |
 | Table rows in the documents | 12,614 |
-| Records after extraction | 12,492 (122 rows are cross-references only) |
-| Records after parsing, references dropped | 11,498 |
-| Books in the database | 10,919 |
-| Books found missing in August 2026, re-parsed, not yet loaded | 1,008 |
-| Person mentions in the parsed data | 17,722 |
+| Records after extraction | 12,492 (122 document rows dropped: they hold only a cross-reference) |
+| Records returned by parsing | 11,498 (994 never came back from the API) |
+| … of which the model marked as references | 565 (these become no book) |
+| Book records to load | 10,933 |
+| Books in the database | 10,919 (14 parsed books did not arrive) |
+| Books found missing in August 2026, re-parsed, not yet loaded | 1,008 (the 994 lost at parsing + the 14 not loaded) |
+| Person mentions, iteration 1 parse | 17,722 |
+| Person mentions, iteration 2 parse | 15,892 (9,060 different spellings) |
 | People in the database | 8,947 |
 | Parsing cost, both runs | about 200 € (iteration 2 not recorded separately) |
 | People deduplication, API | about 6 €, 252 batches, 3h45 |
@@ -176,7 +179,7 @@ the new text instead of being re-parsed.
 | stage | what | when | counts |
 |---|---|---|---|
 | 01 | read both versions, take text from kp and prices from p, batch | 2025-09-08 – 09-12 | 12,573 kp rows, 12,700 p rows, 11,544 prices matched, 1,156 unmatched p rows |
-| 02 | fuzzy-resolve the unmatched p rows against everything | 2025-09-29 | 1,179 discrepancies: 935 resolved (≥95), 52 probable (75–94), 192 unresolved |
+| 02 | fuzzy-resolve the unmatched p rows against everything | 2025-09-29 | 1,179 discrepancies, which are the 1,156 from stage 01 plus 23 rows written twice by a partial re-run (the file is extended, never reset): 935 resolved (≥95), 52 probable (75–94), 192 unresolved |
 | 03 | parse every batch with the Claude Batch API | 2025-09-11 – 09-25 | 25 entries per batch, `claude-sonnet-4-20250514`, about 200 € |
 | 04 | match parsed records onto the newer documents | 2025-12-14 – 12-17 | flags `topic_changed`, `price_changed` |
 | 05 | people: split multi-person strings, then deduplicate by surname | 2025-10-06 – 10-09 | 17,722 person records; 64 split in 3 batches; 17,702 into 252 batches over 7,076 surname groups |
@@ -213,8 +216,8 @@ database branch, because the first version was live and in use.
 | 01 | read the documents, drop `AUS! ` rows, strip `! `, join line breaks with ` \|\| ` | 2026-04-26 – 04-28 | 12,614 document rows → 12,492 records; the 122 missing are cross-reference rows |
 | 02 | batch and assign `composite_id` | 2026-04-26 | `topic_index_batch_totalbatches` |
 | 03 | parse with a rewritten prompt: flags instead of a confidence score | 2026-04 – 05 | `claude-sonnet-4-6`, prompt cached |
-| 04 | people: match onto the existing `people_variants`, clean the rest, resolve the "nopes" | 2026-05-01 – 05-13 | 9,060 unique names, 5,595 matched (62%); 7,817 people cleaned in 16 batches; 1,223 nopes in 41 batches |
-| 05 | flatten parsed JSON into per-table records | 2026-05 | 11,498 records after dropping references |
+| 04 | people: match onto the existing `people_variants`, clean the rest, resolve the "nopes" | 2026-05-01 – 05-13 | 15,892 mentions, 9,060 unique names, 5,595 matched (62%), 3,465 not matched; 7,817 people cleaned in 16 batches; 1,223 nopes in 41 batches (how 3,465 became 1,223 is not recorded, see `docs/entity-resolution.md`) |
+| 05 | flatten parsed JSON into per-table records | 2026-05 | 11,498 parsed records in; 565 are references and produce no record; 10,933 book records out |
 | 06 | load with `executemany` onto a database branch | 2026-05-20 – 05-22 | 110 book files, 2 rows rejected (null title); books2people rows found missing, 1,441 + 734 added in June |
 
 Entries that had gone missing between the two runs were hunted down and
@@ -731,7 +734,7 @@ database without the data files.
 |---|---|
 | `topics` | 46 topics, `topic_normalised` is the URL slug; never truncated since the first load because ids were remapped by hand once |
 | `books` | one row per catalogue entry; `book_id` serial, `composite_id` unique text from the pipeline, `is_active` integer for visibility levels, `is_removed` for soft delete |
-| `book_admin` | one row per book: `original_entry` (the text as my grandfather wrote it), the five parser flags, `verification_notes` |
+| `book_admin` | one row per book: `original_entry` (the text as my grandfather wrote it), five of the six parser flags, `verification_notes`; the sixth, `is_reference`, is not stored because a reference produces no book row |
 | `people` | one row per resolved person; `person_id` serial, `unified_id` unique text, name split into `family_name`, `given_names`, `name_prefix`, `name_particles`, `name_suffix`, `single_name`; `is_organisation` |
 | `books2people` | one row per person per book with four role booleans (`is_author`, `is_editor`, `is_contributor`, `is_translator`) and `sort_order`; carries both `book_id`/`composite_id` and `person_id`/`unified_id` |
 | `prices` | several per book; `imported_price` marks the ones from the documents, `source` and `date_added` for ones added in the app |
@@ -795,7 +798,11 @@ it references both.
 ---
 
 
-# Entity resolution: from 17,722 person mentions to 8,947 people
+# Entity resolution: from person mentions to 8,947 people
+
+Two runs, two different starting counts: iteration 1 parsed 17,722 person
+mentions; iteration 2 re-parsed everything and got 15,892. The 8,947
+people in the database are the result of iteration 2.
 
 The parser returns every person as they appear in the entry:
 "ADORNO, Theodor W.", "ADORNO, Th. W." and "Adorno, Theodor W." are three
@@ -848,10 +855,17 @@ Deduplicating from scratch would have thrown that away, so:
 
 | Step | What | Result |
 |---|---|---|
-| exact match | each new spelling against the existing variants | 5,595 of 9,060 matched (62%) |
+| exact match | each new spelling against the existing variants | 5,595 of 9,060 matched (62%); 3,465 not matched |
 | clean (operation A) | every existing person through the model once, to redistribute prefixes, particles and suffixes into the new columns | 7,817 people, 16 batches of 500 |
-| nopes (operation B) | the 1,223 still-unmatched names, batched by surname, with the matching existing people sent as context; the model points at an existing person or creates a new one | 41 batches |
+| nopes (operation B) | the 1,223 still-unmatched names, batched by surname, with the matching existing people sent as context; the model points at an existing person or creates a new one | 41 batches; see the note below on how 3,465 became 1,223 |
 | reattach | put the book links back onto the resolved people | `people_nopes_reattach.py` |
+
+**Not recorded: the step from 3,465 to 1,223.** The exact match left
+3,465 spellings unmatched; operation B received 1,223. Its input file,
+`scripts/notebooks/nopes_fixed.json`, was made by a step that is in none
+of the saved scripts or notebooks, and `prep_unmatched()` in
+`match_people2people.py` is an empty stub. These two counts should not be
+used side by side until that step is reconstructed.
 
 62% was the disappointing number. The other 38% were mostly spelling
 variants the exact match could not see, which is what the nopes pass with
@@ -952,8 +966,8 @@ method: sets of ids, subtracted.
 |---|---|---|---|
 | Word table rows | | 12,614 | `get_the_numbers.ipynb`, `book_counts_comparison.csv` |
 | Extracted records | `raw` | 12,492 | one JSON per topic after `transform_docx.py` |
-| Parsed records marked `is_reference` | `references` | 565 | flag set by the model |
-| Parsed records | `parsed` | 11,498 | `data/parsed/`, after dropping references |
+| Parsed records | `parsed` | 11,498 | `data/parsed/`; references still included |
+| Parsed records marked `is_reference` | `references` | 565 | flag set by the model; all of them are inside `parsed` |
 | Books in the database | `db` | 10,919 | export of 2026-08-07 |
 
 Two differences, two different causes.
@@ -971,14 +985,28 @@ missing = raw - references - db      # sets of composite_id
 len(missing)                          # 1008
 ```
 
-in `10_found_them_maybe.ipynb`. Then, against `parsed`:
+in `10_found_them_maybe.ipynb`. The split of the 1,008 was recomputed on
+2026-11-24 from the id sets the notebooks saved in `scripts/notebooks/`:
 
 ```python
-len(parsed - db)                      # 0   → everything parsed was loaded
-len(raw - references - parsed)        # 1008 → they were lost at parsing
+len(raw - parsed)                     # 994 → never came back from the API
+len(parsed - references - db)         # 14  → parsed as books, not in the database
+len(db - parsed)                      # 0   → nothing in the database that wasn't parsed
 ```
 
-So the load was complete. The Batch API had returned per-entry errors
+So 1,008 = 994 lost at parsing + 14 lost between parsing and the
+database. The load log records 2 books rejected for a null title (see
+the table below); whether those are 2 of the 14 has not been checked.
+The 14:
+
+```
+aegypten_46_2_3, biographie_0_1_27, buddhismus_48_2_3, fruehes_80_4_4,
+judentum_195_8_9, mittelalter_105_5_7, oesterreich_268_11_13,
+okkultismus_139_6_8, philosophie_364_15_24, philosophie_368_15_24,
+renaissance_44_2_4, suchliste_38_2_3, wien_165_7_10, zeitgeschichte_38_2_4
+```
+
+For the 994, the Batch API had returned per-entry errors
 inside batches whose overall status was "succeeded", and the retrieval
 code skipped those entries without logging them.
 
