@@ -20,8 +20,8 @@ method: sets of ids, subtracted.
 |---|---|---|---|
 | Word table rows | | 12,614 | `get_the_numbers.ipynb`, `book_counts_comparison.csv` |
 | Extracted records | `raw` | 12,492 | one JSON per topic after `transform_docx.py` |
-| Parsed records marked `is_reference` | `references` | 565 | flag set by the model |
-| Parsed records | `parsed` | 11,498 | `data/parsed/`, after dropping references |
+| Parsed records | `parsed` | 11,498 | `data/parsed/`; references still included |
+| Parsed records marked `is_reference` | `references` | 565 | flag set by the model; all of them are inside `parsed` |
 | Books in the database | `db` | 10,919 | export of 2026-08-07 |
 
 Two differences, two different causes.
@@ -39,14 +39,28 @@ missing = raw - references - db      # sets of composite_id
 len(missing)                          # 1008
 ```
 
-in `10_found_them_maybe.ipynb`. Then, against `parsed`:
+in `10_found_them_maybe.ipynb`. The split of the 1,008 was recomputed on
+2026-11-24 from the id sets the notebooks saved in `scripts/notebooks/`:
 
 ```python
-len(parsed - db)                      # 0   → everything parsed was loaded
-len(raw - references - parsed)        # 1008 → they were lost at parsing
+len(raw - parsed)                     # 994 → never came back from the API
+len(parsed - references - db)         # 14  → parsed as books, not in the database
+len(db - parsed)                      # 0   → nothing in the database that wasn't parsed
 ```
 
-So the load was complete. The Batch API had returned per-entry errors
+So 1,008 = 994 lost at parsing + 14 lost between parsing and the
+database. The load log records 2 books rejected for a null title (see
+the table below); whether those are 2 of the 14 has not been checked.
+The 14:
+
+```
+aegypten_46_2_3, biographie_0_1_27, buddhismus_48_2_3, fruehes_80_4_4,
+judentum_195_8_9, mittelalter_105_5_7, oesterreich_268_11_13,
+okkultismus_139_6_8, philosophie_364_15_24, philosophie_368_15_24,
+renaissance_44_2_4, suchliste_38_2_3, wien_165_7_10, zeitgeschichte_38_2_4
+```
+
+For the 994, the Batch API had returned per-entry errors
 inside batches whose overall status was "succeeded", and the retrieval
 code skipped those entries without logging them.
 

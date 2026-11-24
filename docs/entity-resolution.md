@@ -1,4 +1,8 @@
-# Entity resolution: from 17,722 person mentions to 8,947 people
+# Entity resolution: from person mentions to 8,947 people
+
+Two runs, two different starting counts: iteration 1 parsed 17,722 person
+mentions; iteration 2 re-parsed everything and got 15,892. The 8,947
+people in the database are the result of iteration 2.
 
 The parser returns every person as they appear in the entry:
 "ADORNO, Theodor W.", "ADORNO, Th. W." and "Adorno, Theodor W." are three
@@ -51,10 +55,17 @@ Deduplicating from scratch would have thrown that away, so:
 
 | Step | What | Result |
 |---|---|---|
-| exact match | each new spelling against the existing variants | 5,595 of 9,060 matched (62%) |
+| exact match | each new spelling against the existing variants | 5,595 of 9,060 matched (62%); 3,465 not matched |
 | clean (operation A) | every existing person through the model once, to redistribute prefixes, particles and suffixes into the new columns | 7,817 people, 16 batches of 500 |
-| nopes (operation B) | the 1,223 still-unmatched names, batched by surname, with the matching existing people sent as context; the model points at an existing person or creates a new one | 41 batches |
+| nopes (operation B) | the 1,223 still-unmatched names, batched by surname, with the matching existing people sent as context; the model points at an existing person or creates a new one | 41 batches; see the note below on how 3,465 became 1,223 |
 | reattach | put the book links back onto the resolved people | `people_nopes_reattach.py` |
+
+**Not recorded: the step from 3,465 to 1,223.** The exact match left
+3,465 spellings unmatched; operation B received 1,223. Its input file,
+`scripts/notebooks/nopes_fixed.json`, was made by a step that is in none
+of the saved scripts or notebooks, and `prep_unmatched()` in
+`match_people2people.py` is an empty stub. These two counts should not be
+used side by side until that step is reconstructed.
 
 62% was the disappointing number. The other 38% were mostly spelling
 variants the exact match could not see, which is what the nopes pass with
