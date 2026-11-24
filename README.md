@@ -21,7 +21,7 @@ row (`docs/trace.md`).
 | both migration runs, stage by stage, with counts | [`pipeline/README.md`](pipeline/README.md) |
 | one real book followed through every stage | [`docs/trace.md`](docs/trace.md) |
 | how ~1,000 books went missing and were found | [`docs/data-quality.md`](docs/data-quality.md) |
-| how 17,722 person mentions became 8,947 people | [`docs/entity-resolution.md`](docs/entity-resolution.md) |
+| how person mentions became 8,947 people, in two runs | [`docs/entity-resolution.md`](docs/entity-resolution.md) |
 | the tables, and what changed between the runs | [`docs/schema.md`](docs/schema.md) |
 | how an LLM was used: in the pipeline, and as a tool | [`docs/working-with-ai.md`](docs/working-with-ai.md) |
 | the prompt that parsed 12,000 German catalogue entries | [`pipeline/iteration-2/03_parse/`](pipeline/iteration-2/03_parse/) |
@@ -66,11 +66,14 @@ Full stage tables with dates and counts: [`pipeline/README.md`](pipeline/README.
 |---|---|
 | Word documents | 49 (46 topics; one topic split over three files) |
 | Table rows in the documents | 12,614 |
-| Records after extraction | 12,492 (122 rows are cross-references only) |
-| Records after parsing, references dropped | 11,498 |
-| Books in the database | 10,919 |
-| Books found missing in August 2026, re-parsed, not yet loaded | 1,008 |
-| Person mentions in the parsed data | 17,722 |
+| Records after extraction | 12,492 (122 document rows dropped: they hold only a cross-reference) |
+| Records returned by parsing | 11,498 (994 never came back from the API) |
+| … of which the model marked as references | 565 (these become no book) |
+| Book records to load | 10,933 |
+| Books in the database | 10,919 (14 parsed books did not arrive) |
+| Books found missing in August 2026, re-parsed, not yet loaded | 1,008 (the 994 lost at parsing + the 14 not loaded) |
+| Person mentions, iteration 1 parse | 17,722 |
+| Person mentions, iteration 2 parse | 15,892 (9,060 different spellings) |
 | People in the database | 8,947 |
 | Parsing cost, both runs | about 200 € (iteration 2 not recorded separately) |
 | People deduplication, API | about 6 €, 252 batches, 3h45 |

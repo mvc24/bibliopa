@@ -11,7 +11,7 @@ database without the data files.
 |---|---|
 | `topics` | 46 topics, `topic_normalised` is the URL slug; never truncated since the first load because ids were remapped by hand once |
 | `books` | one row per catalogue entry; `book_id` serial, `composite_id` unique text from the pipeline, `is_active` integer for visibility levels, `is_removed` for soft delete |
-| `book_admin` | one row per book: `original_entry` (the text as my grandfather wrote it), the five parser flags, `verification_notes` |
+| `book_admin` | one row per book: `original_entry` (the text as my grandfather wrote it), five of the six parser flags, `verification_notes`; the sixth, `is_reference`, is not stored because a reference produces no book row |
 | `people` | one row per resolved person; `person_id` serial, `unified_id` unique text, name split into `family_name`, `given_names`, `name_prefix`, `name_particles`, `name_suffix`, `single_name`; `is_organisation` |
 | `books2people` | one row per person per book with four role booleans (`is_author`, `is_editor`, `is_contributor`, `is_translator`) and `sort_order`; carries both `book_id`/`composite_id` and `person_id`/`unified_id` |
 | `prices` | several per book; `imported_price` marks the ones from the documents, `source` and `date_added` for ones added in the app |
